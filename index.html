@@ -275,7 +275,7 @@ async function saveForm(rv){const np=collect();if(!np.name){toast('請先填提�
  if(ME.role==='proposer')np.owner=ME.name;np.review=old?old.review:null;if(!np.code)np.code=genCode(np);if(ME.role==='proposer'&&!(ME.codes||[]).includes(np.code)){ME.codes=(ME.codes||[]).concat(np.code);try{sessionStorage.setItem('ai_pm_me',JSON.stringify(ME))}catch(e){}}if(rv===true){if(np.stage==='已立案執行中'){if(!await askP('確定申請結案-AI預審？狀態會變為「結案-AI預審中」並通知管理員。'))return;np.d_review=today();np.cResult=null}else{np.review=review(np);if(EARLY.includes(np.stage)&&!np.result&&!np.submitDate)np.submitDate=today()}np.stage=stageOf(np)}
  for(const k of Object.keys(np.cl)){const v=np.cl[k];if(v.file&&v.file.pending){const f=(window._clPend||{})[k],fid='f'+Date.now()+Math.random().toString(36).slice(2,7);try{await fput(fid,f)}catch(e){toast('專案結案說明檔案儲存失敗（瀏覽器儲存空間不足或被封鎖）');return}v.file={id:fid,name:f.name,size:f.size};delete window._clPend[k]}}
  stamp(old,np);
- try{await upsertCloud(np)}catch(e){toast('雲端寫入失敗，已暫存本機：'+e.message)}
+ try{await upsertCloud(np)}catch(e){toast('雲端寫入失敗，表單已保留：'+e.message);return}
  if(old)S.real=S.real.map(x=>x.id===np.id?np:x);else S.real.unshift(np);
  saveCache();closeM();render();if(rv===true)toast(np.stage==='結案-AI預審中'?'已申請結案（結案-AI預審中），管理員的「待結案預審」紅點已 +1':'已儲存並申請提案-AI預審，管理員的「待提案預審」紅點已 +1');else toast(np.stage==='已結案'&&clStat(np).ok<clStat(np).total?'已儲存；提醒：結案交付清單還有未勾選項目':'已儲存')}
 const resHtml=r=>`<div class="row"><span class="lamp"><i class="${r.lamp||''}"></i><b>${RV[r.lamp]||'燈號待補'}</b></span><span class="m">審查日期 ${esc(r.date)}</span></div>${[['重點摘要',r.summary],['補件清單',r.supplement],['建議提問',r.questions]].map(([t,x])=>`<div><b>${t}</b><div class="tx">${x?esc(x):(r._att?'<span class="m">（詳見後附完整報告）</span>':'<span class="m">（待補）</span>')}</div></div>`).join('')}${(r.files||[]).length?`<div><b>報告檔案</b><br>${r.files.map(f=>f.id?`<a href="#" onclick="dlFile('${f.id}','${encodeURIComponent(f.name)}');return false">${esc(f.name)}</a>${r._pid?` <a href="#" style="color:var(--r);font-size:12px" onclick="delFile('${r._pid}','${r._k}','${f.id}');return false">［刪除］</a>`:''}`:f.data?`<a href="${f.data}" download="${esc(f.name)}">${esc(f.name)}</a>`:esc(f.name)+'（僅記錄檔名）').join(r._pid?'<br>':'、')}</div>`:''}`;
@@ -286,7 +286,7 @@ function toggleInbox(st){const on=$('fStage').value===st;$('fStage').value=on?''
 async function submitReview(id){const p=find(id);if(!p)return;
  if(p.result&&!await askP('此案已有 AI 預審回填結果，重新送審會清除該結果並回到「提案-AI預審中」，確定嗎？'))return;
  const old=JSON.parse(JSON.stringify(p));p.submitDate=today();p.result=null;p.stage=stageOf(p);stamp(old,p);
- try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message)}
+ try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();toast('已提交 AI 預審')}
 function pickFiles(el){window._rsf=[...el.files].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');if(el.files.length!==window._rsf.length)toast('只接受 PDF 檔案，其他檔案已略過')}
 async function saveResult(id,k){const p=find(id),lamp=$('rs_l').value;if(!lamp){toast('請先選擇審查燈號');return}
@@ -295,18 +295,18 @@ async function saveResult(id,k){const p=find(id),lamp=$('rs_l').value;if(!lamp){
  window._rsf=[];const r={date:unIso($('rs_d').value)||today(),lamp,summary:$('rs_s').value.trim(),supplement:$('rs_p').value.trim(),questions:$('rs_q').value.trim(),files};
  if(k==='close')p.cResult=r;else{p.result=r;if(!p.submitDate)p.submitDate=today()}
  p.stage=stageOf(p);stamp(old,p);
- try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message)}
+ try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();closeM();toast(k==='close'?'已上傳結案預審報告':'已上傳提案預審報告')}
 const cm=p=>!!(p.d_review||p.cResult||p.d_close);
 const upBtn=p=>`<button onclick="openResult('${p.id}')">${cm(p)?(p.cResult?'已上傳結案預審報告':'上傳結案預審報告'):(p.result?'已上傳提案預審報告':'上傳提案預審報告')}</button>`;
 async function delFile(pid,k,fid){const p=find(pid);if(!p||ME.role!=='admin')return;const old=JSON.parse(JSON.stringify(p)),r=k==='close'?p.cResult:p.result;if(!r)return;
  r.files=(r.files||[]).filter(f=>f.id!==fid);try{const d=await IDB();d.transaction('f','readwrite').objectStore('f').delete(fid)}catch(e){}
- stamp(old,p);try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message)}
+ stamp(old,p);try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();openResult(pid);toast('已刪除該預審報告檔案')}
 async function clearResult(pid,k){const p=find(pid);if(!p||ME.role!=='admin')return;const old=JSON.parse(JSON.stringify(p)),r=k==='close'?p.cResult:p.result;
  try{const d=await IDB(),t=d.transaction('f','readwrite');((r&&r.files)||[]).forEach(f=>f.id&&t.objectStore('f').delete(f.id))}catch(e){}
  if(k==='close')p.cResult=null;else p.result=null;p.stage=stageOf(p);stamp(old,p);
- try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message)}
+ try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();closeM();toast('已清除預審結果')}
 function openResult(id){const p=find(id);if(!p||ME.role!=='admin')return;const k=cm(p)?'close':'pre',r=k==='close'?p.cResult:p.result;window._rsf=[];
  showM(`<h2>${k==='close'?'上傳結案預審報告':'上傳提案預審報告'}</h2><div class="m">${esc((p.code?p.code+'｜':'')+p.name)}</div>${stepBar(p)}${r?'<h4>目前已上傳的結果</h4>'+resHtml(Object.assign({},r,{_pid:p.id,_k:k}))+`<button class="d" style="margin:8px 0" onclick="clearResult('${p.id}','${k}')">清除這份預審結果（回到待上傳）</button>`:'<div class="m">尚未上傳。</div>'}${resForm(p,k)}<div class="foot"><button onclick="closeM()">關閉</button></div>`)}
@@ -407,11 +407,11 @@ function openAdm(){showM(`<h2>管理員設定</h2><p class="m">資料存放於 G
 async function submitClose(id){const p=find(id);if(!p||p.stage!=='已立案執行中'){toast('案件需在「已立案執行中」才能申請結案');return}
  if(!await askP('確定申請結案？狀態會變為「結案-AI預審中」並通知管理員。'))return;
  const old=JSON.parse(JSON.stringify(p));p.d_review=today();p.cResult=null;p.stage=stageOf(p);stamp(old,p);
- try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message)}
+ try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();toast('已申請結案（結案-AI預審中）')}
 function openExit(id){const p=find(id);showM(`<h2>結案裁示</h2><div class="m">${esc((p.code||'')+'｜'+p.name)}</div><div class="fg" style="margin-top:8px"><div><label>出口裁示（必填）</label><select id="ex_s"><option value="">請選擇</option>${EXITS.map(x=>`<option ${p.exit===x?'selected':''}>${x}</option>`).join('')}</select></div><div><label>結案日期</label><input id="ex_d" type="date" value="${iso(p.d_close||today())}"></div></div>${clStat(p).miss?'<div class="warn">提醒：結案交付清單仍有勾選項目缺說明或 .md 檔</div>':''}<div class="foot"><button onclick="closeM()">取消</button><button class="p" onclick="saveExit('${id}')">確認結案</button></div>`)}
 async function saveExit(id){const p=find(id),x=$('ex_s').value;if(!x){toast('請選擇出口裁示');return}const old=JSON.parse(JSON.stringify(p));p.exit=x;p.d_close=unIso($('ex_d').value)||today();p.stage=stageOf(p);stamp(old,p);
- try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message)}
+ try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(item=>item.id===p.id?p:item);saveCache();render();closeM();toast('已裁示並轉為「已結案」')}
 const toB64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
 async function exportJSON(){const adm=ME.role==='admin',L=adm?S.real:S.real.filter(vis),files={};
