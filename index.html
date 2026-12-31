@@ -51,8 +51,12 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:
 .bgs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:10px}.bg{border:1px solid var(--line);border-radius:8px;padding:12px}.bg b{font-size:26px}
 .ch{display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;border-radius:10px;background:#eef1f0;font-size:13px}.ch.bad{background:#f7d9d6;color:var(--r)}
 .rt{width:100%;border-collapse:collapse}.rt td,.rt th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}.rt th{width:150px;color:var(--mut);font-weight:400}
+.report-attachments{width:297mm;max-width:96%;background:#fff;margin:16px auto;padding:18px 24px;border-top:6px solid var(--pri);box-shadow:0 2px 10px rgba(0,0,0,.3);border-radius:4px}
+.report-attachments h3{margin:0 0 10px;font-size:18px;color:var(--pri)}
+.report-attachments ul{margin:0;padding-left:20px}
+.report-attachments li{margin-bottom:8px}
 @page{size:A4 landscape;margin:0}
-@media print{body{background:#fff}body>*:not(#rep){display:none!important}#rep{position:static;background:none;overflow:visible}.tb{display:none}.sl{margin:0;box-shadow:none;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{body{background:#fff}body>*:not(#rep){display:none!important}#rep{position:static;background:none;overflow:visible}.tb{display:none}.sl{margin:0;box-shadow:none;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.report-attachments{width:297mm;max-width:none;margin:0;box-shadow:none;page-break-before:always;break-before:page}}
 .tw{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8px}.lt{border-collapse:collapse;width:100%;min-width:1150px}.lt th,.lt td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}.lt th{background:#f3f5f4;white-space:nowrap}.lt tbody tr:hover td{background:#eef6f5}.lt .row{flex-wrap:nowrap}.lt button{white-space:nowrap}
 .roi{background:var(--pri2);border-radius:6px;padding:8px 12px;font-weight:700}
 .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#d6342c;color:#fff;font-size:12px;font-weight:700;text-align:center;margin-left:6px}.badge.z{background:#c9d1cf}
@@ -288,7 +292,7 @@ async function submitReview(id){const p=find(id);if(!p)return;
  const old=JSON.parse(JSON.stringify(p));p.submitDate=today();p.result=null;p.stage=stageOf(p);stamp(old,p);
  try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();toast('已提交 AI 預審')}
-function pickFiles(el){window._rsf=[...el.files].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');if(el.files.length!==window._rsf.length)toast('只接受 PDF 檔案，其他檔案已略過')}
+function pickFiles(el){const ok=f=>/\.(pdf|html?)$/i.test(f.name)||['application/pdf','text/html'].includes(f.type);window._rsf=[...el.files].filter(ok);if(el.files.length!==window._rsf.length)toast('只接受 PDF 與 HTML 檔案，其他檔案已略過')}
 async function saveResult(id,k){const p=find(id),lamp=$('rs_l').value;if(!lamp){toast('請先選擇審查燈號');return}
  const old=JSON.parse(JSON.stringify(p)),prev=(k==='close'?p.cResult:p.result)||{},files=(prev.files||[]).slice();
  try{for(const f of(window._rsf||[])){if(files.some(x=>x.name===f.name&&x.size===f.size))continue;const fid='f'+Date.now()+Math.random().toString(36).slice(2,7);await fput(fid,f);files.push({id:fid,name:f.name,size:f.size,type:f.type})}}catch(e){toast('檔案儲存失敗（瀏覽器儲存空間不足或被封鎖）');return}
@@ -311,7 +315,7 @@ async function clearResult(pid,k){const p=find(pid);if(!p||ME.role!=='admin')ret
 function openResult(id){const p=find(id);if(!p||ME.role!=='admin')return;const k=cm(p)?'close':'pre',r=k==='close'?p.cResult:p.result;window._rsf=[];
  showM(`<h2>${k==='close'?'上傳結案預審報告':'上傳提案預審報告'}</h2><div class="m">${esc((p.code?p.code+'｜':'')+p.name)}</div>${stepBar(p)}${r?'<h4>目前已上傳的結果</h4>'+resHtml(Object.assign({},r,{_pid:p.id,_k:k}))+`<button class="d" style="margin:8px 0" onclick="clearResult('${p.id}','${k}')">清除這份預審結果（回到待上傳）</button>`:'<div class="m">尚未上傳。</div>'}${resForm(p,k)}<div class="foot"><button onclick="closeM()">關閉</button></div>`)}
 function resForm(p,k){const c=k==='close',r=(c?p.cResult:p.result)||{},op=(v,t)=>`<option value="${v}" ${r.lamp===v?'selected':''}>${t}</option>`;
- return `<fieldset><legend>${c?'上傳結案預審報告（管理員）':'上傳提案預審報告（管理員）'}</legend><div class="fg"><div><label>審查燈號（必填）</label><select id="rs_l"><option value="">請選擇</option>${op('g',c?'綠燈／通過、建議結案':'綠燈／通過、建議立案')}${op('y','黃燈／待補件或釐清')}${op('r','紅燈／高敏紅線或需特批')}</select></div><div><label>審查日期</label><input id="rs_d" type="date" value="${iso(r.date||today())}"></div><div class="wide"><label>重點摘要</label><textarea id="rs_s" rows="3">${esc(r.summary||'')}</textarea></div><div class="wide"><label>${c?'待改善／補件清單':'補件清單'}</label><textarea id="rs_p" rows="3">${esc(r.supplement||'')}</textarea></div><div class="wide"><label>${c?'出口建議與會議提問':'建議提問'}</label><textarea id="rs_q" rows="3">${esc(r.questions||'')}</textarea></div><div class="wide"><label>上傳${c?'結案':'提案'}預審報告 PDF</label><input type="file" id="rs_f" accept=".pdf,application/pdf" multiple onchange="pickFiles(this)"></div></div><button class="p" onclick="saveResult('${p.id}','${k}')">儲存</button></fieldset>`}
+ return `<fieldset><legend>${c?'上傳結案預審報告（管理員）':'上傳提案預審報告（管理員）'}</legend><div class="fg"><div><label>審查燈號（必填）</label><select id="rs_l"><option value="">請選擇</option>${op('g',c?'綠燈／通過、建議結案':'綠燈／通過、建議立案')}${op('y','黃燈／待補件或釐清')}${op('r','紅燈／高敏紅線或需特批')}</select></div><div><label>審查日期</label><input id="rs_d" type="date" value="${iso(r.date||today())}"></div><div class="wide"><label>重點摘要</label><textarea id="rs_s" rows="3">${esc(r.summary||'')}</textarea></div><div class="wide"><label>${c?'待改善／補件清單':'補件清單'}</label><textarea id="rs_p" rows="3">${esc(r.supplement||'')}</textarea></div><div class="wide"><label>${c?'出口建議與會議提問':'建議提問'}</label><textarea id="rs_q" rows="3">${esc(r.questions||'')}</textarea></div><div class="wide"><label>上傳${c?'結案':'提案'}預審報告（PDF / HTML）</label><input type="file" id="rs_f" accept=".pdf,.html,.htm,application/pdf,text/html" multiple onchange="pickFiles(this)"></div></div><button class="p" onclick="saveResult('${p.id}','${k}')">儲存</button></fieldset>`}
 function review(p){const c=calc(p),r=roi(p),s=[],q=[];
  const add=(st,label,text,ask)=>{s.push({st,label,text});if(ask&&st!=='ok')q.push([st==='bad'?0:1,ask])};
  add(p.wl==='是'?'ok':p.wl==='否'?'bad':'warn','企業白名單工具',p.wl==='是'?'使用企業白名單環境'+(p.tool?'（'+p.tool+'）':''):p.wl==='否'?'使用個人帳號或非白名單工具':'未確認是否使用企業白名單工具','擬用的 AI 工具是否皆為公司白名單席次？');
@@ -356,6 +360,32 @@ async function attachPages(p,CL){const sets=[['提案-AI預審報告',(p.result|
    box.insertAdjacentHTML('beforeend',`<div class="pgh">▼ ${esc(t)}完整內容：${esc(f.name)}（共 ${d.numPages} 頁）</div>`);
    for(let i=1;i<=d.numPages;i++){if(window._repId!==rid||!R.classList.contains('on'))return;const pg=await d.getPage(i),vp=pg.getViewport({scale:1.6}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.className='pgx';await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;box.appendChild(c)}}}
  catch(e){box.innerHTML='<div class="pgh" style="background:#c4382f">此畫面無法預覽審查報告 PDF</div>'}}
+function renderReportAttachments(p){
+  const list=[...(p?.result?.files||[]),...(p?.cResult?.files||[]),...(p?.files||[])];
+  if(!list.length)return '';
+  const seen=new Set();
+  const items=list.filter(f=>{
+    const key=`${f.id||''}::${f.name||''}`;
+    if(seen.has(key))return false;
+    seen.add(key);
+    return true;
+  });
+  return `
+    <section class="report-attachments">
+      <h3>附加報告檔案</h3>
+      <ul>
+        ${items.map(f=>`
+          <li>
+            ${f.id?`<a href="#" onclick="dlFile('${esc(f.id)}','${encodeURIComponent(f.name||'')}');return false"><strong>${esc(f.name||'未命名檔案')}</strong></a>`:`<strong>${esc(f.name||'未命名檔案')}</strong>`}
+            ${f.type?`（${esc(f.type)}）`:''}
+            ${f.size?` - ${Math.round(f.size/1024)} KB`:''}
+            <div class="m">本機路徑參考：G:\\我的雲端硬碟\\AI預審報告\\${esc(f.name||'')}</div>
+          </li>
+        `).join('')}
+      </ul>
+    </section>
+  `;
+}
 function closeRep(){$('rep').classList.remove('on');$('rep').innerHTML=''}
 function openReport(id){const p=find(id),CL=!!(p.d_review||p.cResult||p.d_close),TOT=CL?9:7,c=calc(p),r=roi(p),s=sec(p),rv=p.review,e=esc,td='<span class="td">待補</span>',v=x=>x===''||x==null?td:e(x),mo=x=>x===''||x==null?td:Math.round(x).toLocaleString()+' 元';
  const sl=(n,t,b,st)=>`<section class="sl"><h2>${t}</h2><div class="sb" ${st||''}>${b}</div><div class="sf">${e((p.code||"")+" "+p.name)}｜${n} / ${TOT}</div></section>`;
@@ -373,7 +403,7 @@ function openReport(id){const p=find(id),CL=!!(p.d_review||p.cResult||p.d_close)
  const pre=n=>sl(n,'提案-AI預審結果',p.result?aiB(p.result,rv?'<div class="m">內建規則檢核燈號：'+RV[rv.lamp]+'</div>':''):rv?'<div class="sx"><div class="m">（尚未上傳 AI 預審報告，以下為內建規則檢核）</div>'+reviewHtml(rv)+'</div>':aiB(null));
  const s7c=sl(7,'結案交付清單','<table class="rt">'+items(p).map(([k,l])=>{const x=p.cl[k]||{};return '<tr><td>'+(x.c?'☑ ':'☐ ')+e(l)+'</td><td>'+(x.b||x.file?(x.b?e(x.b):'')+(x.file&&x.file.name?(x.b?'<br>':'')+'檔案：'+e(x.file.name):''):td)+'</td></tr>'}).join('')+'</table>');
  const s9=sl(9,'結案-AI預審結果',aiB(p.cResult,p.exit?'<div class="m"><b>出口裁示：</b>'+e(p.exit)+'</div>':''));
- window._repId=id;$('rep').innerHTML='<div class="tb"><button onclick="closeRep()">← 返回儀表板</button><button class="p" id="dlBtn" onclick="dlPdf()">下載 PDF</button></div>'+s1+s2+s3+s4+s5+s6+(CL?s7c+pre(8)+s9:pre(7));$('rep').classList.add('on');$('rep').scrollTop=0;attachPages(p,CL)}
+ window._repId=id;$('rep').innerHTML='<div class="tb"><button onclick="closeRep()">← 返回儀表板</button><button class="p" id="dlBtn" onclick="dlPdf()">下載 PDF</button></div>'+s1+s2+s3+s4+s5+s6+(CL?s7c+pre(8)+s9:pre(7))+renderReportAttachments(p);$('rep').classList.add('on');$('rep').scrollTop=0;attachPages(p,CL)}
 function lgTab(t){window._lgMode=t;['P','N','A'].forEach(x=>{$('lg'+x).style.display=x===t?'':'none';$('t'+x).className=x===t?'p':''});$('lgGo').textContent=t==='N'?'進入並新增提案':'進入';$('lgErr').textContent=''}
 async function doLogin(){const t=window._lgMode||'N',$b=$('lgGo');$b.disabled=true;$('lgErr').textContent='';
  try{
