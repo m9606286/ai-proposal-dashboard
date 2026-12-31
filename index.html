@@ -343,45 +343,53 @@ async function submitReview(id){const p=find(id);if(!p)return;
  try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();toast('已提交 AI 預審')}
 function pickFiles(el){const ok=f=>/\.(pdf|html?)$/i.test(f.name)||['application/pdf','text/html'].includes(f.type);window._rsf=[...el.files].filter(ok);if(el.files.length!==window._rsf.length)toast('只接受 PDF 與 HTML 檔案，其他檔案已略過')}
-function pickReviewJson(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const ta=$('rs_json');if(ta)ta.value=String(r.result||'');toast('已載入預審 JSON 檔')};r.readAsText(f)}
-function normalizeReviewJson_(raw,p,k,fileObj,lamp,dateStr,summary,supplement,questions){
-  const obj=(raw&&typeof raw==='object')?raw:{};
-  const secObj=obj.securityScreening||obj.security||{};
-  const finObj=obj.financials||obj.finance||{};
-  const lampNorm=(v)=>{
-    const s=String(v||lamp||'').toLowerCase();
-    if(s==='r'||s==='red')return 'r';
-    if(s==='y'||s==='yellow')return 'y';
-    if(s==='g'||s==='green')return 'g';
-    return lamp||'';
-  };
-  const missing=Array.isArray(obj.missingFields)?obj.missingFields:Array.isArray(obj.missing_fields)?obj.missing_fields:[];
-  const qs=Array.isArray(obj.followUpQuestions)?obj.followUpQuestions:Array.isArray(obj.questions)?obj.questions:[];
-  const finSum=obj.financialSummary||(finObj.annualBenefit!=null?`年化 ${Number(finObj.annualBenefit).toLocaleString()} / 成本 ${Number(finObj.firstYearCost||0).toLocaleString()} / ROI ${finObj.firstYearRoi||'-'}`:'');
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function extractPdfSummary_(file){
+  if(!file||!/\.pdf$/i.test(file.name))return{text:'',missing:[],questions:[],docCode:''};
+  try{
+    if(!window.pdfjsLib){await loadJs(PDFJS+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js'}
+    const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer(),cMapUrl:PDFJS+'cmaps/',cMapPacked:true}).promise;
+    const pages=Math.min(doc.numPages||0,4);
+    const chunks=[];
+    for(let i=1;i<=pages;i++){
+      const pg=await doc.getPage(i);
+      const tc=await pg.getTextContent();
+      chunks.push(tc.items.map(it=>it.str||'').join(' '));
+    }
+    const text=chunks.join('\n').replace(/\s+/g,' ').trim();
+    const codeM=text.match(/AI-\d{4}-[A-Z]-[A-Z0-9]+-\d+/);
+    const missing=[...new Set((text.match(/\[缺漏待補件\][^\s，。；]*/g)||[]).slice(0,10))];
+    const qBlock=(text.split('建議追問問題')[1]||'').match(/\d+\.\s*[^0-9]{4,60}/g)||[];
+    const questions=qBlock.map(x=>x.trim()).slice(0,8);
+    return{text:text.slice(0,400),missing,questions,docCode:codeM?codeM[0]:''};
+  }catch(e){
+    return{text:'',missing:[],questions:[],docCode:''};
+  }
+}
+function buildAutoReviewEntry_(p,k,fileObj,lamp,dateStr,summary,supplement,questions,pdfInfo){
+  const info=pdfInfo||{};
   return {
-    fileId:(fileObj&&fileObj.id)||obj.fileId||'',
-    fileName:(fileObj&&fileObj.name)||obj.fileName||obj.file_name||'',
+    fileId:(fileObj&&fileObj.id)||'',
+    fileName:(fileObj&&fileObj.name)||'',
     stageType:k==='close'?'close':'pre',
-    docCode:obj.docCode||obj.code||(p&&p.code)||'',
-    date:obj.date||dateStr||today(),
-    overallLamp:lampNorm(obj.overallLamp||obj.lamp),
-    decision:obj.decision||summary||'',
-    securitySummary:obj.securitySummary||(secObj.breakdown?`${secObj.breakdown}`:''),
-    financialSummary:finSum,
-    missingFields:missing,
-    followUpQuestions:qs,
-    raw:obj
+    docCode:info.docCode||(p&&p.code)||'',
+    date:dateStr||today(),
+    overallLamp:lamp||'',
+    decision:summary||(info.text?info.text.slice(0,180):'已上傳預審報告，待補充摘要'),
+    securitySummary:'',
+    financialSummary:'',
+    missingFields:info.missing||[],
+    followUpQuestions:info.questions||(questions?questions.split(/\r?\n/).map(s=>s.trim()).filter(Boolean):[]),
+    supplement:supplement||'',
+    extractedExcerpt:info.text||''
   };
 }
 async function saveResult(id,k){const p=find(id),lamp=$('rs_l').value;if(!lamp){toast('請先選擇審查燈號');return}
- let parsedJson=null;
- const jsonText=($('rs_json')&&$('rs_json').value||'').trim();
- if(jsonText){
-   try{parsedJson=JSON.parse(jsonText)}catch(e){toast('預審 JSON 格式不正確：'+e.message);return}
- }
  const old=JSON.parse(JSON.stringify(p)),prev=(k==='close'?p.cResult:p.result)||{},files=(prev.files||[]).slice();
+ const pendingFiles=(window._rsf||[]).slice();
  const addedFiles=[];
- try{for(const f of(window._rsf||[])){if(files.some(x=>x.name===f.name&&x.size===f.size))continue;const fid='f'+Date.now()+Math.random().toString(36).slice(2,7);await fput(fid,f);const fo={id:fid,name:f.name,size:f.size,type:f.type};files.push(fo);addedFiles.push(fo)}}catch(e){toast('檔案儲存失敗（瀏覽器儲存空間不足或被封鎖）');return}
+ const pdfInfos=[];
+ try{for(const f of pendingFiles){if(files.some(x=>x.name===f.name&&x.size===f.size))continue;const fid='f'+Date.now()+Math.random().toString(36).slice(2,7);await fput(fid,f);const fo={id:fid,name:f.name,size:f.size,type:f.type};files.push(fo);addedFiles.push(fo);if(/\.pdf$/i.test(f.name))pdfInfos.push({file:fo,info:await extractPdfSummary_(f)})}}catch(e){toast('檔案儲存失敗（瀏覽器儲存空間不足或被封鎖）');return}
  window._rsf=[];
  const dateStr=unIso($('rs_d').value)||today();
  const summary=$('rs_s').value.trim();
@@ -389,16 +397,24 @@ async function saveResult(id,k){const p=find(id),lamp=$('rs_l').value;if(!lamp){
  const questions=$('rs_q').value.trim();
  const r={date:dateStr,lamp,summary,supplement,questions,files};
  if(k==='close')p.cResult=r;else{p.result=r;if(!p.submitDate)p.submitDate=today()}
- if(parsedJson||summary||supplement||questions){
-   const targetFile=addedFiles[0]||files[files.length-1]||null;
-   const entry=normalizeReviewJson_(parsedJson,p,k,targetFile,lamp,dateStr,summary,supplement,questions);
-   const listKey=k==='close'?'closeReviews':'preReviews';
-   const arr=(Array.isArray(p[listKey])?p[listKey]:[]).slice();
-   const matchIdx=arr.findIndex(x=>(entry.fileId&&x.fileId===entry.fileId)||(entry.fileName&&x.fileName===entry.fileName));
-   if(matchIdx>=0)arr[matchIdx]=Object.assign({},arr[matchIdx],entry);
+ const listKey=k==='close'?'closeReviews':'preReviews';
+ const arr=(Array.isArray(p[listKey])?p[listKey]:[]).slice();
+ if(addedFiles.length){
+   addedFiles.forEach(fo=>{
+     const found=pdfInfos.find(x=>x.file.id===fo.id);
+     const entry=buildAutoReviewEntry_(p,k,fo,lamp,dateStr,summary,supplement,questions,found&&found.info);
+     const idx=arr.findIndex(x=>(entry.fileId&&x.fileId===entry.fileId)||(entry.fileName&&x.fileName===entry.fileName));
+     if(idx>=0)arr[idx]=Object.assign({},arr[idx],entry);
+     else arr.push(entry);
+   });
+ }else if(summary||supplement||questions){
+   const targetFile=files[files.length-1]||null;
+   const entry=buildAutoReviewEntry_(p,k,targetFile,lamp,dateStr,summary,supplement,questions,null);
+   const idx=arr.findIndex(x=>(entry.fileId&&x.fileId===entry.fileId)||(entry.fileName&&x.fileName===entry.fileName));
+   if(idx>=0)arr[idx]=Object.assign({},arr[idx],entry);
    else arr.push(entry);
-   p[listKey]=arr;
  }
+ p[listKey]=arr;
  p.stage=stageOf(p);stamp(old,p);
  try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();closeM();toast(k==='close'?'已上傳結案預審報告並同步 JSON':'已上傳提案預審報告並同步 JSON')}
@@ -421,9 +437,7 @@ async function clearResult(pid,k){const p=find(pid);if(!p||ME.role!=='admin')ret
 function openResult(id){const p=find(id);if(!p||ME.role!=='admin')return;const k=cm(p)?'close':'pre',r=k==='close'?p.cResult:p.result;window._rsf=[];
  showM(`<h2>${k==='close'?'上傳結案預審報告':'上傳提案預審報告'}</h2><div class="m">${esc((p.code?p.code+'｜':'')+p.name)}</div>${stepBar(p)}${r?'<h4>目前已上傳的結果</h4>'+resHtml(Object.assign({},r,{_pid:p.id,_k:k}))+`<button class="d" style="margin:8px 0" onclick="clearResult('${p.id}','${k}')">清除這份預審結果（回到待上傳）</button>`:'<div class="m">尚未上傳。</div>'}${resForm(p,k)}<div class="foot"><button onclick="closeM()">關閉</button></div>`)}
 function resForm(p,k){const c=k==='close',r=(c?p.cResult:p.result)||{},op=(v,t)=>`<option value="${v}" ${r.lamp===v?'selected':''}>${t}</option>`;
- const revs=c?(p.closeReviews||[]):(p.preReviews||[]);
- const curJson=revs.length?JSON.stringify(revs[revs.length-1].raw||revs[revs.length-1],null,2):'';
- return `<fieldset><legend>${c?'上傳結案預審報告（管理員）':'上傳提案預審報告（管理員）'}</legend><div class="fg"><div><label>審查燈號（必填）</label><select id="rs_l"><option value="">請選擇</option>${op('g',c?'綠燈／通過、建議結案':'綠燈／通過、建議立案')}${op('y','黃燈／待補件或釐清')}${op('r','紅燈／高敏紅線或需特批')}</select></div><div><label>審查日期</label><input id="rs_d" type="date" value="${iso(r.date||today())}"></div><div class="wide"><label>重點摘要</label><textarea id="rs_s" rows="3">${esc(r.summary||'')}</textarea></div><div class="wide"><label>${c?'待改善／補件清單':'補件清單'}</label><textarea id="rs_p" rows="3">${esc(r.supplement||'')}</textarea></div><div class="wide"><label>${c?'出口建議與會議提問':'建議提問'}</label><textarea id="rs_q" rows="3">${esc(r.questions||'')}</textarea></div><div class="wide"><label>上傳${c?'結案':'提案'}預審報告（PDF / HTML）</label><input type="file" id="rs_f" accept=".pdf,.html,.htm,application/pdf,text/html" multiple onchange="pickFiles(this)"></div><div class="wide"><label>附加預審 JSON（選填，可匯入 .json 或直接貼上，開報告時會自動接在最後面）</label><input type="file" accept=".json,application/json" onchange="pickReviewJson(this)" style="margin-bottom:6px"><textarea id="rs_json" rows="6" placeholder='例如 {"overallLamp":"red","decision":"退回補件","missingFields":["..."],"followUpQuestions":["..."]}'>${esc(curJson)}</textarea></div></div><button class="p" onclick="saveResult('${p.id}','${k}')">儲存</button></fieldset>`}
+ return `<fieldset><legend>${c?'上傳結案預審報告（管理員）':'上傳提案預審報告（管理員）'}</legend><div class="fg"><div><label>審查燈號（必填）</label><select id="rs_l"><option value="">請選擇</option>${op('g',c?'綠燈／通過、建議結案':'綠燈／通過、建議立案')}${op('y','黃燈／待補件或釐清')}${op('r','紅燈／高敏紅線或需特批')}</select></div><div><label>審查日期</label><input id="rs_d" type="date" value="${iso(r.date||today())}"></div><div class="wide"><label>重點摘要</label><textarea id="rs_s" rows="3">${esc(r.summary||'')}</textarea></div><div class="wide"><label>${c?'待改善／補件清單':'補件清單'}</label><textarea id="rs_p" rows="3">${esc(r.supplement||'')}</textarea></div><div class="wide"><label>${c?'出口建議與會議提問':'建議提問'}</label><textarea id="rs_q" rows="3">${esc(r.questions||'')}</textarea></div><div class="wide"><label>上傳${c?'結案':'提案'}預審報告（PDF / HTML，儲存時自動產生 JSON 摘要）</label><input type="file" id="rs_f" accept=".pdf,.html,.htm,application/pdf,text/html" multiple onchange="pickFiles(this)"></div></div><button class="p" onclick="saveResult('${p.id}','${k}')">儲存</button></fieldset>`}
 function review(p){const c=calc(p),r=roi(p),s=[],q=[];
  const add=(st,label,text,ask)=>{s.push({st,label,text});if(ask&&st!=='ok')q.push([st==='bad'?0:1,ask])};
  add(p.wl==='是'?'ok':p.wl==='否'?'bad':'warn','企業白名單工具',p.wl==='是'?'使用企業白名單環境'+(p.tool?'（'+p.tool+'）':''):p.wl==='否'?'使用個人帳號或非白名單工具':'未確認是否使用企業白名單工具','擬用的 AI 工具是否皆為公司白名單席次？');
@@ -458,7 +472,6 @@ async function dlPdf(){const b=$('dlBtn');b.disabled=true;b.textContent='產生 
   const u=URL.createObjectURL(new Blob([out],{type:'application/pdf'})),a=document.createElement('a');a.href=u;a.download=((p.code||'提案')+'_'+(p.name||'')+(CL2?'_結案報告':'_會議報告')).replace(/[\\\/:*?"<>|\s]+/g,'_')+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);toast(bad.length?'已下載 PDF，但「'+bad.join('、')+'」無法附加':added?'已下載 PDF，已附加 '+added+' 頁':'已下載 PDF')}
  catch(e){try{window.print()}catch(x){}}
  b.disabled=false;b.textContent='下載 PDF'}
-const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 async function attachPages(p,CL){const sets=[['提案-AI預審報告',(p.result||{}).files]].concat(CL?[['結案-AI預審報告',(p.cResult||{}).files]]:[]),list=[];
  sets.forEach(([t,fs])=>(fs||[]).filter(f=>f.id&&(/pdf/i.test(f.type||'')||/\.pdf$/i.test(f.name))).forEach(f=>list.push([t,f])));
  if(!list.length)return;const R=$('rep'),rid=window._repId,box=document.createElement('div');box.className='pgbox';box.innerHTML='<div class="pgh">載入審查報告 PDF 內容…</div>';R.appendChild(box);
@@ -525,11 +538,8 @@ function renderAppendedReviews(p){
             ${item.date?`<span class="m">日期 ${esc(item.date)}</span>`:''}
             ${item.fileName?`<span class="m">檔案 ${esc(item.fileName)}</span>`:''}
           </div>
-          ${item.decision?`<div style="margin-top:6px"><b>結論：</b>${esc(item.decision)}</div>`:''}
-          <div class="m" style="margin-top:4px">
-            ${item.securitySummary?`資安快篩：${esc(item.securitySummary)}`:''}
-            ${item.financialSummary?`${item.securitySummary?'｜':''}效益：${esc(item.financialSummary)}`:''}
-          </div>
+          ${item.decision?`<div style="margin-top:6px"><b>摘要／結論：</b>${esc(item.decision)}</div>`:''}
+          ${item.supplement?`<div class="m" style="margin-top:4px">補件清單：${esc(item.supplement)}</div>`:''}
           ${missing.length?`<details><summary>缺漏欄位清單（${missing.length}）</summary><ul>${missing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
           ${qs.length?`<details><summary>建議追問問題（${qs.length}）</summary><ul>${qs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
         </div>
