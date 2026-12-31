@@ -56,8 +56,14 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:
 .report-attachments ul{margin:0;padding-left:20px}
 .report-attachments li{margin-bottom:10px}
 .report-attachments .mini-btn{padding:2px 8px;font-size:12px;margin-left:6px}
+.report-reviews{width:297mm;max-width:96%;background:#fff;margin:16px auto;padding:18px 24px;border-top:6px solid var(--pri);box-shadow:0 2px 10px rgba(0,0,0,.3);border-radius:4px}
+.report-reviews h3{margin:0 0 12px;font-size:18px;color:var(--pri)}
+.rev-card{border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-bottom:12px;background:#fafcfb}
+.rev-card h4{margin:0 0 6px;font-size:15px;color:var(--ink)}
+.rev-card details{margin-top:8px}.rev-card summary{cursor:pointer;font-weight:600;color:var(--pri)}
+.rev-card ul{margin:6px 0 0;padding-left:20px}
 @page{size:A4 landscape;margin:0}
-@media print{body{background:#fff}body>*:not(#rep){display:none!important}#rep{position:static;background:none;overflow:visible}.tb{display:none}.sl{margin:0;box-shadow:none;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.report-attachments{width:297mm;max-width:none;margin:0;box-shadow:none;page-break-before:always;break-before:page}.report-attachments .mini-btn{display:none}}
+@media print{body{background:#fff}body>*:not(#rep){display:none!important}#rep{position:static;background:none;overflow:visible}.tb{display:none}.sl{margin:0;box-shadow:none;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.report-attachments,.report-reviews{width:297mm;max-width:none;margin:0;box-shadow:none;page-break-before:always;break-before:page}.report-attachments .mini-btn{display:none}}
 .tw{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8px}.lt{border-collapse:collapse;width:100%;min-width:1150px}.lt th,.lt td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}.lt th{background:#f3f5f4;white-space:nowrap}.lt tbody tr:hover td{background:#eef6f5}.lt .row{flex-wrap:nowrap}.lt button{white-space:nowrap}
 .roi{background:var(--pri2);border-radius:6px;padding:8px 12px;font-weight:700}
 .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#d6342c;color:#fff;font-size:12px;font-weight:700;text-align:center;margin-left:6px}.badge.z{background:#c9d1cf}
@@ -109,8 +115,8 @@ const F=[['基本與軌道',[['code','提案編號（免填，儲存後自動產
 ['工作天',[['doneDays','經過工作天數','v'],['pct','專案完成度 %','n']]],
 ['預估首年效益ROI 與回本時間',[['A','預估首年效益（元）','n'],['B','預估首年投入成本（元）','n'],['_roi','','y'],['roiNote','首年 ROI 為負之特案／策略理由','t']]],
 ['資安與白名單',[['tool','擬用工具（可複選）','g',TOOLS],['level','資料分級','s',['','第一級','第二級','第三級']],['masked','已去識別化／遮罩','x'],['archive','預計存放位置','t'],['rbac','預計開放對象','t'],['special','已走高敏專案特批','x']]]];
-const RV={g:'通過／建議立案',y:'黃燈／待補件或釐清',r:'紅燈／高敏紅線或需特批'};const LBL={cResult:'結案預審結果',result:'提案預審結果',review:'AI 預審',phases:'專案階段',rl:'高敏紅線檢核',cl:'結案交付清單',minutes:'會議紀錄'};F.forEach(s=>s[1].forEach(f=>LBL[f[0]]=f[1]));
-const KEYS=F.flatMap(s=>s[1].filter(f=>!['y','v'].includes(f[2])).map(f=>f[0])).concat(['phases','rl','cl','review','minutes','result','cResult']);
+const RV={g:'通過／建議立案',y:'黃燈／待補件或釐清',r:'紅燈／高敏紅線或需特批'};const LBL={cResult:'結案預審結果',result:'提案預審結果',review:'AI 預審',phases:'專案階段',rl:'高敏紅線檢核',cl:'結案交付清單',minutes:'會議紀錄',preReviews:'提案預審 JSON',closeReviews:'結案預審 JSON'};F.forEach(s=>s[1].forEach(f=>LBL[f[0]]=f[1]));
+const KEYS=F.flatMap(s=>s[1].filter(f=>!['y','v'].includes(f[2])).map(f=>f[0])).concat(['phases','rl','cl','review','minutes','result','cResult','preReviews','closeReviews']);
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')};
 const bl=a=>Array.isArray(a)?a:(a?[a]:[]);
@@ -130,7 +136,7 @@ function wdays(a,b){a=pd(a);b=pd(b);let n=0;if(!a||!b)return 0;for(;a<=b;a.setDa
 function elapsed(p){if(!p.d_start)return null;const b=p.d_close||p.d_review||today();return p.d_start>b?0:wdays(p.d_start,b)}
 function genCode(p){const pre='AI-'+today().slice(0,4)+'-'+(p.track==='Track B'?'B':'A')+'-'+(DC[p.dept]||'GEN')+'-';return pre+String(Math.max(0,...S.real.filter(x=>x.code&&x.code.startsWith(pre)).map(x=>+x.code.slice(-3)||0))+1).padStart(3,'0')}
 function migrate(p){const m=STG_MAP[p.stage];if(m){const fb=p.updatedAt||today();if(m==='提案-AI預審中'&&!p.submitDate)p.submitDate=p.d_pre||fb;if(m==='提案-AI預審完成'){if(!p.submitDate)p.submitDate=p.d_pre||fb;if(!p.result)p.result={date:fb,lamp:p.review?p.review.lamp:'',summary:'',supplement:'',questions:'',files:[]}}p.stage=stageOf(p)}
- if(p.tool)p.tool=p.tool.replace(/Microsoft Teams/g,'Microsoft 365').replace(/Microsoft Copilot/g,'Copilot365').replace(/Codex（企業環境）/g,'ChatGPT Business/Codex').replace(/Gemini（企業版）/g,'Google Gemini');if(p.cl){if(p.cl.c1&&!p.cl.n1)p.cl.n1=p.cl.c1;if(p.cl.c2&&!p.cl.n2)p.cl.n2=p.cl.c2;delete p.cl.c1;delete p.cl.c2;delete p.cl.a2}p.members=p.members||[];p.submitDate=p.submitDate||'';p.result=p.result||null;p.cResult=p.cResult||null;p.exit=p.exit||'';return p}
+ if(p.tool)p.tool=p.tool.replace(/Microsoft Teams/g,'Microsoft 365').replace(/Microsoft Copilot/g,'Copilot365').replace(/Codex（企業環境）/g,'ChatGPT Business/Codex').replace(/Gemini（企業版）/g,'Google Gemini');if(p.cl){if(p.cl.c1&&!p.cl.n1)p.cl.n1=p.cl.c1;if(p.cl.c2&&!p.cl.n2)p.cl.n2=p.cl.c2;delete p.cl.c1;delete p.cl.c2;delete p.cl.a2}p.members=p.members||[];p.submitDate=p.submitDate||'';p.result=p.result||null;p.cResult=p.cResult||null;p.preReviews=Array.isArray(p.preReviews)?p.preReviews:[];p.closeReviews=Array.isArray(p.closeReviews)?p.closeReviews:[];p.exit=p.exit||'';return p}
 function normalizeList(arr){return(Array.isArray(arr)?arr:[]).map(p=>(p.masked=p.masked==='是'||(p.masked&&p.masked!=='否')?'是':'',p.minutes=p.minutes||[],p.notes&&!p.minutes.length&&(p.minutes=[{date:p.updatedAt||today(),text:p.notes}]),delete p.notes,['pain','aiScope','humanGate'].forEach(k=>p[k]=bl(p[k])),p.hold=!!p.hold||p.stage==='暫緩／未立案',['系統預審','會議立案'].includes(p.stage)&&(p.d_start=''),p)).map(migrate)}
 function loadCache(){try{return normalizeList(JSON.parse(localStorage.getItem(LS))||[])}catch(e){return[]}}
 let S={real:loadCache()};
@@ -208,7 +214,7 @@ async function deleteCloud(id){
   const adminPassword=sessionStorage.getItem('ai_pm_adm_pw')||'';
   await apiPost({op:'delete',id,adminPassword});
 }
-const blank=()=>({id:'P'+Date.now(),name:'',dept:'',owner:'',people:'',track:'Track A',type:'',mode:'',stage:'提案中',submitDate:'',result:null,cResult:null,exit:'',d_pre:'',d_meet:'',d_start:'',d_review:'',d_close:'',estDays:'',doneDays:'',pct:'',A:'',B:'',roiNote:'',wl:'',tool:'',level:'',masked:'',special:false,archive:'',rbac:'',pain:[],aiScope:[],humanGate:[],members:[],hold:false,minutes:[],review:null,phases:[],rl:[],cl:{},updatedAt:today(),changes:[],cleared:false});
+const blank=()=>({id:'P'+Date.now(),name:'',dept:'',owner:'',people:'',track:'Track A',type:'',mode:'',stage:'提案中',submitDate:'',result:null,cResult:null,preReviews:[],closeReviews:[],exit:'',d_pre:'',d_meet:'',d_start:'',d_review:'',d_close:'',estDays:'',doneDays:'',pct:'',A:'',B:'',roiNote:'',wl:'',tool:'',level:'',masked:'',special:false,archive:'',rbac:'',pain:[],aiScope:[],humanGate:[],members:[],hold:false,minutes:[],review:null,phases:[],rl:[],cl:{},updatedAt:today(),changes:[],cleared:false});
 function calc(p){const ph=p.phases||[],se=ph.reduce((a,x)=>a+(+x.est||0),0),has=v=>v!==''&&v!=null;
  const est=se>0?se:(has(p.estDays)?+p.estDays:null),done=elapsed(p),pct=has(p.pct)?+p.pct:null;
  let ci=-1;if(ph.length&&done!=null){let c=0;ci=ph.length-1;for(let i=0;i<ph.length;i++){c+=(+ph[i].est||0);if(done<=c){ci=i;break}}}
@@ -226,7 +232,7 @@ function items(p){const c=[['n1','檔案已存到公司共用位置','請填寫�
  if(p.mode==='對外收費型')return c.concat([['b1','雛形可穩定演示＋至少 1 家客戶有明確導入／報價評估意向','對照依據：客戶名稱或評估窗口與意向內容'],['b2','商轉前交接、定價毛利、異常／RBAC／資安確認與受控留存完成','對照依據：確認窗口與留存位置']]);
  return c.concat([['o1','功能可穩定演示或上線＋單案維運／排查有感降時（參考約降 20% 以上，抓大概）','對照依據：挑幾筆實際例子，前後體感時間'],['o2','排障與日常維運交接說明完成並歸入公司受控環境','對照依據：交接對象與位置']])}
 function clStat(p){const it=items(p);let ok=0,miss=0;it.forEach(([k,,,ex])=>{const v=p.cl[k]||{};if(v.c){ok++;if((ex&&ex.file)?!v.file:!(v.b||'').trim())miss++}});return{ok,total:it.length,miss}}
-const fmt=(k,v)=>k==='result'||k==='cResult'?(v&&v.date?(RV[v.lamp]||'燈號待補')+'（'+v.date+'）':'無'):k==='minutes'?((v||[]).map(m=>m.date).join('、')||'無')+'（共 '+(v||[]).length+' 筆）':k==='review'?(v&&v.date?RV[v.lamp]+'（'+v.date+'）':'未執行'):k==='phases'?((v||[]).map(x=>`${x.name} ${x.est||0} 天`).join('、')||'無'):k==='rl'?((v||[]).map(i=>RL[i]).join('、')||'無'):k==='cl'?Object.values(v||{}).filter(x=>x.c).length+' 項已勾選／'+Object.values(v||{}).filter(x=>x.b).length+' 項有依據':(v===true?'是':v===false?'否':Array.isArray(v)?(v.join('；')||'（空）'):(v===''||v==null?'（空）':v));
+const fmt=(k,v)=>k==='result'||k==='cResult'?(v&&v.date?(RV[v.lamp]||'燈號待補')+'（'+v.date+'）':'無'):(k==='preReviews'||k==='closeReviews')?'共 '+(Array.isArray(v)?v.length:0)+' 筆':k==='minutes'?((v||[]).map(m=>m.date).join('、')||'無')+'（共 '+(v||[]).length+' 筆）':k==='review'?(v&&v.date?RV[v.lamp]+'（'+v.date+'）':'未執行'):k==='phases'?((v||[]).map(x=>`${x.name} ${x.est||0} 天`).join('、')||'無'):k==='rl'?((v||[]).map(i=>RL[i]).join('、')||'無'):k==='cl'?Object.values(v||{}).filter(x=>x.c).length+' 項已勾選／'+Object.values(v||{}).filter(x=>x.b).length+' 項有依據':(v===true?'是':v===false?'否':Array.isArray(v)?(v.join('；')||'（空）'):(v===''||v==null?'（空）':v));
 function diff(a,b){return KEYS.filter(k=>JSON.stringify(a[k]??'')!==JSON.stringify(b[k]??'')).map(k=>({k,label:LBL[k],from:fmt(k,a[k]),to:fmt(k,b[k])}))}
 let ME=null;try{ME=JSON.parse(sessionStorage.getItem('ai_pm_me'))}catch(e){}
 const vis=p=>ME&&(ME.role==='admin'||(ME.codes||[]).includes(p.code)||p.owner===ME.name);
@@ -283,7 +289,7 @@ function openEdit(id,pre){const p=id?JSON.parse(JSON.stringify(S.real.find(x=>x.
   h+=`</fieldset>`;
   if(t.startsWith('工作天'))h+=`<fieldset><legend>專案階段（必填：至少一個，每個階段要有名稱與預估工作天）</legend><div id="phs">`+(p.phases.length?p.phases:[{name:'',est:''}]).map(prow).join('')+`</div><button type="button" onclick="$('phs').insertAdjacentHTML('beforeend',prow({name:'',est:'',done:''}))">＋ 新增階段</button><div class="m">預估工作天數合計：<b id="phTot"></b> 天</div></fieldset>`});
  h+=`<fieldset><legend>會議紀錄（每次會議一筆，可選日期）</legend><div id="mns">`+(p.minutes||[]).map(mrow).join('')+`</div><button type="button" onclick="$('mns').insertAdjacentHTML('beforeend',mrow({date:today(),text:''}))">＋ 新增會議紀錄</button></fieldset>`;h+=`<details id="clwrap" ${['結案-AI預審中','結案-AI預審完成','已結案'].includes(p.stage)?'open':''}><summary><b>結案交付清單</b>（勾選的項目都要填寫說明；專案結案說明需上傳 .md 檔，否則無法存檔）</summary><div id="clbox"></div></details>`;
- h+=`<div class="foot"><button onclick="closeM()">取消</button><button id="runBtn" onclick="saveForm(true)">儲存並申請提案-AI預審</button><button class="p" onclick="saveForm()">儲存</button></div>`;showM(h);window._cl=p.cl;window._clPend={};window._memInit=p.members||[];window._ps={submitDate:p.submitDate||'',result:p.result||null,cResult:p.cResult||null};refreshCl();if(ME.role!=='admin'){$('f_owner').readOnly=true;$('f_d_meet').disabled=true;$('f_d_close').disabled=true;$('f_exit').disabled=true;$('w_hold').style.display='none';if(p.d_start)$('f_d_start').disabled=true}$('panel').oninput=ev=>{const e=ev.target;if(e.classList&&e.classList.contains('num')){let x=e.value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/\D/g,'');if(e.id==='f_pct'&&+x>100)x='100';if(x!==e.value)e.value=x}refreshForm()};$('panel').onchange=refreshForm;refreshForm()}
+ h+=`<div class="foot"><button onclick="closeM()">取消</button><button id="runBtn" onclick="saveForm(true)">儲存並申請提案-AI預審</button><button class="p" onclick="saveForm()">儲存</button></div>`;showM(h);window._cl=p.cl;window._clPend={};window._memInit=p.members||[];window._ps={submitDate:p.submitDate||'',result:p.result||null,cResult:p.cResult||null,preReviews:p.preReviews||[],closeReviews:p.closeReviews||[]};refreshCl();if(ME.role!=='admin'){$('f_owner').readOnly=true;$('f_d_meet').disabled=true;$('f_d_close').disabled=true;$('f_exit').disabled=true;$('w_hold').style.display='none';if(p.d_start)$('f_d_start').disabled=true}$('panel').oninput=ev=>{const e=ev.target;if(e.classList&&e.classList.contains('num')){let x=e.value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/\D/g,'');if(e.id==='f_pct'&&+x>100)x='100';if(x!==e.value)e.value=x}refreshForm()};$('panel').onchange=refreshForm;refreshForm()}
 const prow=x=>`<div class="pr"><input class="pn" placeholder="階段名稱" value="${esc(x.name)}"><input class="pe num" type="text" inputmode="numeric" placeholder="預估天" value="${esc(x.est)}"><button type="button" class="d" onclick="this.parentNode.remove();refreshForm()">刪</button></div>`;
 function val(k){const e=$('f_'+k);return e.type==='checkbox'?e.checked:e.type==='date'?unIso(e.value):e.classList.contains('num')?(e.value===''?'':+e.value):e.value.trim()}
 function collect(){const p={id:$('f_id').value};F.forEach(s=>s[1].forEach(f=>{if(!['g','y','v','b','m'].includes(f[2]))p[f[0]]=val(f[0])}));
@@ -293,7 +299,8 @@ function collect(){const p={id:$('f_id').value};F.forEach(s=>s[1].forEach(f=>{if
  p.members=[...document.querySelectorAll('#memBox .mi')].map(e=>e.value.trim());
  p.minutes=[...document.querySelectorAll('#mns .mr')].map(r=>({date:unIso(r.querySelector('.md').value),text:r.querySelector('.mt').value.trim()})).filter(x=>x.text);
  const se=p.phases.reduce((a,x)=>a+(+x.est||0),0);if(se>0)p.estDays=se;
- Object.assign(p,{submitDate:(window._ps||{}).submitDate||'',result:(window._ps||{}).result||null,cResult:(window._ps||{}).cResult||null});p.stage=stageOf(p);['pain','aiScope','humanGate'].forEach(k=>p[k]=[...document.querySelectorAll('#bl_'+k+' .bi')].map(e=>e.value.trim()).filter(Boolean));
+ const ps=window._ps||{};
+ Object.assign(p,{submitDate:ps.submitDate||'',result:ps.result||null,cResult:ps.cResult||null,preReviews:ps.preReviews||[],closeReviews:ps.closeReviews||[]});p.stage=stageOf(p);['pain','aiScope','humanGate'].forEach(k=>p[k]=[...document.querySelectorAll('#bl_'+k+' .bi')].map(e=>e.value.trim()).filter(Boolean));
  if(p.track!=='Track B'){p.type='';p.mode=''}
  if(!(p.A!==''&&p.B!==''&&p.A<p.B))p.roiNote='';
  p.cl=Object.assign({},window._cl);document.querySelectorAll('.clc').forEach(e=>{const k=e.dataset.k,o={c:e.checked,b:(document.querySelector('.clb[data-k="'+k+'"]')||{value:''}).value.trim()};if(e.dataset.f){const pf=(window._clPend||{})[k];o.file=pf?{pending:true,name:pf.name,size:pf.size}:(((window._cl||{})[k]||{}).file||null)}p.cl[k]=o});const ks=items(p).map(x=>x[0]);Object.keys(p.cl).forEach(k=>{if(!ks.includes(k))delete p.cl[k]});return p}
@@ -325,7 +332,7 @@ async function saveForm(rv){const np=collect();if(!np.name){toast('請先填提�
  try{await upsertCloud(np)}catch(e){toast('雲端寫入失敗，表單已保留：'+e.message);return}
  if(old)S.real=S.real.map(x=>x.id===np.id?np:x);else S.real.unshift(np);
  saveCache();closeM();render();if(rv===true)toast(np.stage==='結案-AI預審中'?'已申請結案（結案-AI預審中），管理員的「待結案預審」紅點已 +1':'已儲存並申請提案-AI預審，管理員的「待提案預審」紅點已 +1');else toast(np.stage==='已結案'&&clStat(np).ok<clStat(np).total?'已儲存；提醒：結案交付清單還有未勾選項目':'已儲存')}
-const resHtml=r=>`<div class="row"><span class="lamp"><i class="${r.lamp||''}"></i><b>${RV[r.lamp]||'燈號待補'}</b></span><span class="m">審查日期 ${esc(r.date)}</span></div>${[['重點摘要',r.summary],['補件清單',r.supplement],['建議提問',r.questions]].map(([t,x])=>`<div><b>${t}</b><div class="tx">${x?esc(x):(r._att?'<span class="m">（詳見後附完整報告）</span>':'<span class="m">（待補）</span>')}</div></div>`).join('')}${(r.files||[]).length?`<div><b>報告檔案</b><br>${r.files.map(f=>f.id?`<a href="#" onclick="dlFile('${f.id}','${encodeURIComponent(f.name)}');return false">${esc(f.name)}</a>${r._pid?` <a href="#" style="color:var(--r);font-size:12px" onclick="delFile('${r._pid}','${r._k}','${f.id}');return false">［刪除］</a>`:''}`:f.data?`<a href="${f.data}" download="${esc(f.name)}">${esc(f.name)}</a>`:esc(f.name)+'（僅記錄檔名）').join(r._pid?'<br>':'、')}</div>`:''}`;
+const resHtml=r=>`<div class="row"><span class="lamp"><i class="${r.lamp||''}"></i><b>${RV[r.lamp]||'燈號待補'}</b></span><span class="m">審查日期 ${esc(r.date)}</span></div>${[['重點摘要',r.summary],['補件清單',r.supplement],['建議提問',r.questions]].map(([t,x])=>`<div><b>${t}</b><div class="tx">${x?esc(x):(r._att?'<span class="m">（詳見後附完整報告）</span>':'<span class="m">（待補）</span>')}</div></div>`).join('')}${(r.files||[]).length?`<div><b>報告檔案</b><br>${r.files.map(f=>f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a>${r._pid?` <a href="#" style="color:var(--r);font-size:12px" onclick="delFile('${r._pid}','${r._k}','${f.id||''}');return false">［刪除］</a>`:''}`:f.id?`<a href="#" onclick="dlFile('${f.id}','${encodeURIComponent(f.name)}');return false">${esc(f.name)}</a>${r._pid?` <a href="#" style="color:var(--r);font-size:12px" onclick="delFile('${r._pid}','${r._k}','${f.id}');return false">［刪除］</a>`:''}`:f.data?`<a href="${f.data}" download="${esc(f.name)}">${esc(f.name)}</a>`:esc(f.name)+'（僅記錄檔名）').join(r._pid?'<br>':'、')}</div>`:''}`;
 const stageTag=p=>({'提案-AI預審完成':'<span class="tag done2">提案-AI預審完成</span>','結案-AI預審完成':'<span class="tag done2">結案-AI預審完成</span>'})[p.stage]||'<div>'+esc(p.stage)+'</div>';
 const rvCell=p=>(p.result?`<span class="lamp"><i class="${p.result.lamp||''}"></i>提案預審：${RV[p.result.lamp]||'待補'}</span><div class="m">${esc(p.result.date)}</div>`:'')+(p.cResult?`<div style="margin-top:4px"><span class="lamp"><i class="${p.cResult.lamp||''}"></i>結案預審：${RV[p.cResult.lamp]||'待補'}</span><div class="m">${esc(p.cResult.date)}</div></div>`:'')+(p.review?`<div class="m" style="margin-top:4px"><span class="lamp"><i class="${p.review.lamp}"></i>內建檢核：${RV[p.review.lamp]}</span></div>`:'')||'<span class="m">尚未執行</span>';
 function stepBar(p){const i=MAIN.indexOf(p.stage);return '<div class="stp">'+MAIN.map((x,k)=>`<div class="${k<i?'dn':k===i?'cu':''}"><i>${k+1}</i>${x}</div>`).join('')+'</div>'+(p.stage==='暫緩／未立案'?'<div class="warn">目前標記為「暫緩／未立案」</div>':'')}
@@ -336,29 +343,87 @@ async function submitReview(id){const p=find(id);if(!p)return;
  try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();toast('已提交 AI 預審')}
 function pickFiles(el){const ok=f=>/\.(pdf|html?)$/i.test(f.name)||['application/pdf','text/html'].includes(f.type);window._rsf=[...el.files].filter(ok);if(el.files.length!==window._rsf.length)toast('只接受 PDF 與 HTML 檔案，其他檔案已略過')}
+function pickReviewJson(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const ta=$('rs_json');if(ta)ta.value=String(r.result||'');toast('已載入預審 JSON 檔')};r.readAsText(f)}
+function normalizeReviewJson_(raw,p,k,fileObj,lamp,dateStr,summary,supplement,questions){
+  const obj=(raw&&typeof raw==='object')?raw:{};
+  const secObj=obj.securityScreening||obj.security||{};
+  const finObj=obj.financials||obj.finance||{};
+  const lampNorm=(v)=>{
+    const s=String(v||lamp||'').toLowerCase();
+    if(s==='r'||s==='red')return 'r';
+    if(s==='y'||s==='yellow')return 'y';
+    if(s==='g'||s==='green')return 'g';
+    return lamp||'';
+  };
+  const missing=Array.isArray(obj.missingFields)?obj.missingFields:Array.isArray(obj.missing_fields)?obj.missing_fields:[];
+  const qs=Array.isArray(obj.followUpQuestions)?obj.followUpQuestions:Array.isArray(obj.questions)?obj.questions:[];
+  const finSum=obj.financialSummary||(finObj.annualBenefit!=null?`年化 ${Number(finObj.annualBenefit).toLocaleString()} / 成本 ${Number(finObj.firstYearCost||0).toLocaleString()} / ROI ${finObj.firstYearRoi||'-'}`:'');
+  return {
+    fileId:(fileObj&&fileObj.id)||obj.fileId||'',
+    fileName:(fileObj&&fileObj.name)||obj.fileName||obj.file_name||'',
+    stageType:k==='close'?'close':'pre',
+    docCode:obj.docCode||obj.code||(p&&p.code)||'',
+    date:obj.date||dateStr||today(),
+    overallLamp:lampNorm(obj.overallLamp||obj.lamp),
+    decision:obj.decision||summary||'',
+    securitySummary:obj.securitySummary||(secObj.breakdown?`${secObj.breakdown}`:''),
+    financialSummary:finSum,
+    missingFields:missing,
+    followUpQuestions:qs,
+    raw:obj
+  };
+}
 async function saveResult(id,k){const p=find(id),lamp=$('rs_l').value;if(!lamp){toast('請先選擇審查燈號');return}
+ let parsedJson=null;
+ const jsonText=($('rs_json')&&$('rs_json').value||'').trim();
+ if(jsonText){
+   try{parsedJson=JSON.parse(jsonText)}catch(e){toast('預審 JSON 格式不正確：'+e.message);return}
+ }
  const old=JSON.parse(JSON.stringify(p)),prev=(k==='close'?p.cResult:p.result)||{},files=(prev.files||[]).slice();
- try{for(const f of(window._rsf||[])){if(files.some(x=>x.name===f.name&&x.size===f.size))continue;const fid='f'+Date.now()+Math.random().toString(36).slice(2,7);await fput(fid,f);files.push({id:fid,name:f.name,size:f.size,type:f.type})}}catch(e){toast('檔案儲存失敗（瀏覽器儲存空間不足或被封鎖）');return}
- window._rsf=[];const r={date:unIso($('rs_d').value)||today(),lamp,summary:$('rs_s').value.trim(),supplement:$('rs_p').value.trim(),questions:$('rs_q').value.trim(),files};
+ const addedFiles=[];
+ try{for(const f of(window._rsf||[])){if(files.some(x=>x.name===f.name&&x.size===f.size))continue;const fid='f'+Date.now()+Math.random().toString(36).slice(2,7);await fput(fid,f);const fo={id:fid,name:f.name,size:f.size,type:f.type};files.push(fo);addedFiles.push(fo)}}catch(e){toast('檔案儲存失敗（瀏覽器儲存空間不足或被封鎖）');return}
+ window._rsf=[];
+ const dateStr=unIso($('rs_d').value)||today();
+ const summary=$('rs_s').value.trim();
+ const supplement=$('rs_p').value.trim();
+ const questions=$('rs_q').value.trim();
+ const r={date:dateStr,lamp,summary,supplement,questions,files};
  if(k==='close')p.cResult=r;else{p.result=r;if(!p.submitDate)p.submitDate=today()}
+ if(parsedJson||summary||supplement||questions){
+   const targetFile=addedFiles[0]||files[files.length-1]||null;
+   const entry=normalizeReviewJson_(parsedJson,p,k,targetFile,lamp,dateStr,summary,supplement,questions);
+   const listKey=k==='close'?'closeReviews':'preReviews';
+   const arr=(Array.isArray(p[listKey])?p[listKey]:[]).slice();
+   const matchIdx=arr.findIndex(x=>(entry.fileId&&x.fileId===entry.fileId)||(entry.fileName&&x.fileName===entry.fileName));
+   if(matchIdx>=0)arr[matchIdx]=Object.assign({},arr[matchIdx],entry);
+   else arr.push(entry);
+   p[listKey]=arr;
+ }
  p.stage=stageOf(p);stamp(old,p);
  try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
- S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();closeM();toast(k==='close'?'已上傳結案預審報告':'已上傳提案預審報告')}
+ S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();closeM();toast(k==='close'?'已上傳結案預審報告並同步 JSON':'已上傳提案預審報告並同步 JSON')}
 const cm=p=>!!(p.d_review||p.cResult||p.d_close);
 const upBtn=p=>`<button onclick="openResult('${p.id}')">${cm(p)?(p.cResult?'已上傳結案預審報告':'上傳結案預審報告'):(p.result?'已上傳提案預審報告':'上傳提案預審報告')}</button>`;
 async function delFile(pid,k,fid){const p=find(pid);if(!p||ME.role!=='admin')return;const old=JSON.parse(JSON.stringify(p)),r=k==='close'?p.cResult:p.result;if(!r)return;
- r.files=(r.files||[]).filter(f=>f.id!==fid);try{const d=await IDB();d.transaction('f','readwrite').objectStore('f').delete(fid)}catch(e){}
+ const removed=(r.files||[]).find(f=>f.id===fid);
+ r.files=(r.files||[]).filter(f=>f.id!==fid);
+ const listKey=k==='close'?'closeReviews':'preReviews';
+ p[listKey]=(p[listKey]||[]).filter(x=>!(fid&&x.fileId===fid)&&!(removed&&removed.name&&x.fileName===removed.name&&!x.fileId));
+ try{const d=await IDB();if(fid)d.transaction('f','readwrite').objectStore('f').delete(fid)}catch(e){}
  stamp(old,p);try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();openResult(pid);toast('已刪除該預審報告檔案')}
 async function clearResult(pid,k){const p=find(pid);if(!p||ME.role!=='admin')return;const old=JSON.parse(JSON.stringify(p)),r=k==='close'?p.cResult:p.result;
  try{const d=await IDB(),t=d.transaction('f','readwrite');((r&&r.files)||[]).forEach(f=>f.id&&t.objectStore('f').delete(f.id))}catch(e){}
- if(k==='close')p.cResult=null;else p.result=null;p.stage=stageOf(p);stamp(old,p);
+ if(k==='close'){p.cResult=null;p.closeReviews=[]}else{p.result=null;p.preReviews=[]}
+ p.stage=stageOf(p);stamp(old,p);
  try{await upsertCloud(p)}catch(e){toast('雲端寫入失敗：'+e.message);return}
  S.real=S.real.map(x=>x.id===p.id?p:x);saveCache();render();closeM();toast('已清除預審結果')}
 function openResult(id){const p=find(id);if(!p||ME.role!=='admin')return;const k=cm(p)?'close':'pre',r=k==='close'?p.cResult:p.result;window._rsf=[];
  showM(`<h2>${k==='close'?'上傳結案預審報告':'上傳提案預審報告'}</h2><div class="m">${esc((p.code?p.code+'｜':'')+p.name)}</div>${stepBar(p)}${r?'<h4>目前已上傳的結果</h4>'+resHtml(Object.assign({},r,{_pid:p.id,_k:k}))+`<button class="d" style="margin:8px 0" onclick="clearResult('${p.id}','${k}')">清除這份預審結果（回到待上傳）</button>`:'<div class="m">尚未上傳。</div>'}${resForm(p,k)}<div class="foot"><button onclick="closeM()">關閉</button></div>`)}
 function resForm(p,k){const c=k==='close',r=(c?p.cResult:p.result)||{},op=(v,t)=>`<option value="${v}" ${r.lamp===v?'selected':''}>${t}</option>`;
- return `<fieldset><legend>${c?'上傳結案預審報告（管理員）':'上傳提案預審報告（管理員）'}</legend><div class="fg"><div><label>審查燈號（必填）</label><select id="rs_l"><option value="">請選擇</option>${op('g',c?'綠燈／通過、建議結案':'綠燈／通過、建議立案')}${op('y','黃燈／待補件或釐清')}${op('r','紅燈／高敏紅線或需特批')}</select></div><div><label>審查日期</label><input id="rs_d" type="date" value="${iso(r.date||today())}"></div><div class="wide"><label>重點摘要</label><textarea id="rs_s" rows="3">${esc(r.summary||'')}</textarea></div><div class="wide"><label>${c?'待改善／補件清單':'補件清單'}</label><textarea id="rs_p" rows="3">${esc(r.supplement||'')}</textarea></div><div class="wide"><label>${c?'出口建議與會議提問':'建議提問'}</label><textarea id="rs_q" rows="3">${esc(r.questions||'')}</textarea></div><div class="wide"><label>上傳${c?'結案':'提案'}預審報告（PDF / HTML）</label><input type="file" id="rs_f" accept=".pdf,.html,.htm,application/pdf,text/html" multiple onchange="pickFiles(this)"></div></div><button class="p" onclick="saveResult('${p.id}','${k}')">儲存</button></fieldset>`}
+ const revs=c?(p.closeReviews||[]):(p.preReviews||[]);
+ const curJson=revs.length?JSON.stringify(revs[revs.length-1].raw||revs[revs.length-1],null,2):'';
+ return `<fieldset><legend>${c?'上傳結案預審報告（管理員）':'上傳提案預審報告（管理員）'}</legend><div class="fg"><div><label>審查燈號（必填）</label><select id="rs_l"><option value="">請選擇</option>${op('g',c?'綠燈／通過、建議結案':'綠燈／通過、建議立案')}${op('y','黃燈／待補件或釐清')}${op('r','紅燈／高敏紅線或需特批')}</select></div><div><label>審查日期</label><input id="rs_d" type="date" value="${iso(r.date||today())}"></div><div class="wide"><label>重點摘要</label><textarea id="rs_s" rows="3">${esc(r.summary||'')}</textarea></div><div class="wide"><label>${c?'待改善／補件清單':'補件清單'}</label><textarea id="rs_p" rows="3">${esc(r.supplement||'')}</textarea></div><div class="wide"><label>${c?'出口建議與會議提問':'建議提問'}</label><textarea id="rs_q" rows="3">${esc(r.questions||'')}</textarea></div><div class="wide"><label>上傳${c?'結案':'提案'}預審報告（PDF / HTML）</label><input type="file" id="rs_f" accept=".pdf,.html,.htm,application/pdf,text/html" multiple onchange="pickFiles(this)"></div><div class="wide"><label>附加預審 JSON（選填，可匯入 .json 或直接貼上，開報告時會自動接在最後面）</label><input type="file" accept=".json,application/json" onchange="pickReviewJson(this)" style="margin-bottom:6px"><textarea id="rs_json" rows="6" placeholder='例如 {"overallLamp":"red","decision":"退回補件","missingFields":["..."],"followUpQuestions":["..."]}'>${esc(curJson)}</textarea></div></div><button class="p" onclick="saveResult('${p.id}','${k}')">儲存</button></fieldset>`}
 function review(p){const c=calc(p),r=roi(p),s=[],q=[];
  const add=(st,label,text,ask)=>{s.push({st,label,text});if(ask&&st!=='ok')q.push([st==='bad'?0:1,ask])};
  add(p.wl==='是'?'ok':p.wl==='否'?'bad':'warn','企業白名單工具',p.wl==='是'?'使用企業白名單環境'+(p.tool?'（'+p.tool+'）':''):p.wl==='否'?'使用個人帳號或非白名單工具':'未確認是否使用企業白名單工具','擬用的 AI 工具是否皆為公司白名單席次？');
@@ -440,6 +505,42 @@ function renderReportAttachments(p){
     </section>
   `;
 }
+function renderAppendedReviews(p){
+  const pre=Array.isArray(p?.preReviews)?p.preReviews:[];
+  const close=Array.isArray(p?.closeReviews)?p.closeReviews:[];
+  const cards=[];
+  const pushCards=(label,arr)=>{
+    arr.forEach(item=>{
+      if(!item)return;
+      const lampKey=String(item.overallLamp||'').toLowerCase();
+      const cls=lampKey==='r'||lampKey==='red'?'r':lampKey==='y'||lampKey==='yellow'?'y':lampKey==='g'||lampKey==='green'?'g':'';
+      const lampLabel=RV[cls]||'未標示';
+      const missing=Array.isArray(item.missingFields)?item.missingFields:[];
+      const qs=Array.isArray(item.followUpQuestions)?item.followUpQuestions:[];
+      cards.push(`
+        <div class="rev-card">
+          <h4>${esc(label)}：${esc(item.docCode||item.fileName||'預審紀錄')}</h4>
+          <div class="row">
+            <span class="lamp"><i class="${cls}"></i><b>${esc(lampLabel)}</b></span>
+            ${item.date?`<span class="m">日期 ${esc(item.date)}</span>`:''}
+            ${item.fileName?`<span class="m">檔案 ${esc(item.fileName)}</span>`:''}
+          </div>
+          ${item.decision?`<div style="margin-top:6px"><b>結論：</b>${esc(item.decision)}</div>`:''}
+          <div class="m" style="margin-top:4px">
+            ${item.securitySummary?`資安快篩：${esc(item.securitySummary)}`:''}
+            ${item.financialSummary?`${item.securitySummary?'｜':''}效益：${esc(item.financialSummary)}`:''}
+          </div>
+          ${missing.length?`<details><summary>缺漏欄位清單（${missing.length}）</summary><ul>${missing.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
+          ${qs.length?`<details><summary>建議追問問題（${qs.length}）</summary><ul>${qs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
+        </div>
+      `);
+    });
+  };
+  pushCards('提案預審 JSON',pre);
+  pushCards('結案預審 JSON',close);
+  if(!cards.length)return '';
+  return `<section class="report-reviews"><h3>AI 預審結構化摘要（JSON）</h3>${cards.join('')}</section>`;
+}
 function closeRep(){$('rep').classList.remove('on');$('rep').innerHTML=''}
 async function openReport(id){const p=find(id);if(!p)return;const CL=!!(p.d_review||p.cResult||p.d_close),TOT=CL?9:7,c=calc(p),r=roi(p),s=sec(p),rv=p.review,e=esc,td='<span class="td">待補</span>',v=x=>x===''||x==null?td:e(x),mo=x=>x===''||x==null?td:Math.round(x).toLocaleString()+' 元';
  const sl=(n,t,b,st)=>`<section class="sl"><h2>${t}</h2><div class="sb" ${st||''}>${b}</div><div class="sf">${e((p.code||"")+" "+p.name)}｜${n} / ${TOT}</div></section>`;
@@ -457,7 +558,7 @@ async function openReport(id){const p=find(id);if(!p)return;const CL=!!(p.d_revi
  const pre=n=>sl(n,'提案-AI預審結果',p.result?aiB(p.result,rv?'<div class="m">內建規則檢核燈號：'+RV[rv.lamp]+'</div>':''):rv?'<div class="sx"><div class="m">（尚未上傳 AI 預審報告，以下為內建規則檢核）</div>'+reviewHtml(rv)+'</div>':aiB(null));
  const s7c=sl(7,'結案交付清單','<table class="rt">'+items(p).map(([k,l])=>{const x=p.cl[k]||{};return '<tr><td>'+(x.c?'☑ ':'☐ ')+e(l)+'</td><td>'+(x.b||x.file?(x.b?e(x.b):'')+(x.file&&x.file.name?(x.b?'<br>':'')+'檔案：'+e(x.file.name):''):td)+'</td></tr>'}).join('')+'</table>');
  const s9=sl(9,'結案-AI預審結果',aiB(p.cResult,p.exit?'<div class="m"><b>出口裁示：</b>'+e(p.exit)+'</div>':''));
- const renderBox=()=>{window._repId=id;$('rep').innerHTML='<div class="tb"><button onclick="closeRep()">← 返回儀表板</button><button class="p" id="dlBtn" onclick="dlPdf()">下載 PDF</button></div>'+s1+s2+s3+s4+s5+s6+(CL?s7c+pre(8)+s9:pre(7))+renderReportAttachments(p);$('rep').classList.add('on');$('rep').scrollTop=0};
+ const renderBox=()=>{window._repId=id;$('rep').innerHTML='<div class="tb"><button onclick="closeRep()">← 返回儀表板</button><button class="p" id="dlBtn" onclick="dlPdf()">下載 PDF</button></div>'+s1+s2+s3+s4+s5+s6+(CL?s7c+pre(8)+s9:pre(7))+renderReportAttachments(p)+renderAppendedReviews(p);$('rep').classList.add('on');$('rep').scrollTop=0};
  renderBox();
  await fetchReportLinksForProject(p);
  if(window._repId===id&&$('rep').classList.contains('on')){
@@ -510,7 +611,7 @@ async function exportJSON(){const adm=ME.role==='admin',L=adm?S.real:S.real.filt
  try{for(const p of L)for(const f of[...((p.result||{}).files||[]),...((p.cResult||{}).files||[]),...Object.values(p.cl||{}).map(x=>x&&x.file).filter(Boolean)])if(f.id&&!files[f.id]){const b=await fget(f.id);if(b)files[f.id]={name:f.name,type:b.type||f.type,b64:await toB64(b)}}}catch(e){}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({exportedAt:today(),scope:adm?'all':'mine',projects:L,files},null,2)],{type:'application/json'}));a.download=(adm?'ai_proposals_all_':'ai_proposals_mine_')+today().replace(/\//g,'')+'.json';a.click();toast(adm?'已匯出全量備份':'已匯出你的案件')}
 function importJSON(el){const f=el.files[0];el.value='';if(!f)return;const r=new FileReader();r.onload=async()=>{try{const j=JSON.parse(r.result),adm=ME.role==='admin';let arr=(Array.isArray(j)?j:j.projects);if(!adm)arr=arr.filter(x=>x.owner===ME.name);if(!adm&&!arr.length){toast('檔案裡沒有屬於你的案件，無法匯入');return}
- for(const x of arr){const p=Object.assign(blank(),x);p.rl=p.rl||[];p.cl=p.cl||{};p.phases=p.phases||[];p.changes=p.changes||[];['pain','aiScope','humanGate'].forEach(k=>p[k]=bl(p[k]));p.minutes=p.minutes||[];if(x.notes&&!p.minutes.length)p.minutes=[{date:p.updatedAt,text:x.notes}];delete p.notes;p.masked=p.masked==='是'?'是':'';migrate(p);const i=S.real.findIndex(y=>y.id===p.id);if(!adm&&i>=0&&!vis(S.real[i]))continue;i>=0?S.real[i]=p:S.real.push(p);if(!adm&&p.code&&!(ME.codes||[]).includes(p.code))ME.codes=(ME.codes||[]).concat(p.code);try{await upsertCloud(p)}catch(e){}}
+ for(const x of arr){const p=Object.assign(blank(),x);p.rl=p.rl||[];p.cl=p.cl||{};p.phases=p.phases||[];p.changes=p.changes||[];['pain','aiScope','humanGate'].forEach(k=>p[k]=bl(p[k]));p.minutes=p.minutes||[];p.preReviews=Array.isArray(p.preReviews)?p.preReviews:[];p.closeReviews=Array.isArray(p.closeReviews)?p.closeReviews:[];if(x.notes&&!p.minutes.length)p.minutes=[{date:p.updatedAt,text:x.notes}];delete p.notes;p.masked=p.masked==='是'?'是':'';migrate(p);const i=S.real.findIndex(y=>y.id===p.id);if(!adm&&i>=0&&!vis(S.real[i]))continue;i>=0?S.real[i]=p:S.real.push(p);if(!adm&&p.code&&!(ME.codes||[]).includes(p.code))ME.codes=(ME.codes||[]).concat(p.code);try{await upsertCloud(p)}catch(e){}}
  if(!adm){try{sessionStorage.setItem('ai_pm_me',JSON.stringify(ME))}catch(e){}}
  const need=new Set();arr.forEach(x=>{[x.result,x.cResult].forEach(r=>((r&&r.files)||[]).forEach(f=>f.id&&need.add(f.id)));Object.values(x.cl||{}).forEach(v=>v&&v.file&&v.file.id&&need.add(v.file.id))});for(const id in(j.files||{})){if(!adm&&!need.has(id))continue;const f=j.files[id],bin=atob(f.b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await fput(id,new Blob([u],{type:f.type}))}
  saveCache();render();toast('已匯入 '+arr.length+' 件案件')}catch(e){toast('JSON 格式不正確，無法匯入')}};r.readAsText(f)}
