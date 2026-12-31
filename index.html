@@ -54,9 +54,10 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:
 .report-attachments{width:297mm;max-width:96%;background:#fff;margin:16px auto;padding:18px 24px;border-top:6px solid var(--pri);box-shadow:0 2px 10px rgba(0,0,0,.3);border-radius:4px}
 .report-attachments h3{margin:0 0 10px;font-size:18px;color:var(--pri)}
 .report-attachments ul{margin:0;padding-left:20px}
-.report-attachments li{margin-bottom:8px}
+.report-attachments li{margin-bottom:10px}
+.report-attachments .mini-btn{padding:2px 8px;font-size:12px;margin-left:6px}
 @page{size:A4 landscape;margin:0}
-@media print{body{background:#fff}body>*:not(#rep){display:none!important}#rep{position:static;background:none;overflow:visible}.tb{display:none}.sl{margin:0;box-shadow:none;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.report-attachments{width:297mm;max-width:none;margin:0;box-shadow:none;page-break-before:always;break-before:page}}
+@media print{body{background:#fff}body>*:not(#rep){display:none!important}#rep{position:static;background:none;overflow:visible}.tb{display:none}.sl{margin:0;box-shadow:none;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.report-attachments{width:297mm;max-width:none;margin:0;box-shadow:none;page-break-before:always;break-before:page}.report-attachments .mini-btn{display:none}}
 .tw{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8px}.lt{border-collapse:collapse;width:100%;min-width:1150px}.lt th,.lt td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}.lt th{background:#f3f5f4;white-space:nowrap}.lt tbody tr:hover td{background:#eef6f5}.lt .row{flex-wrap:nowrap}.lt button{white-space:nowrap}
 .roi{background:var(--pri2);border-radius:6px;padding:8px 12px;font-weight:700}
 .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#d6342c;color:#fff;font-size:12px;font-weight:700;text-align:center;margin-left:6px}.badge.z{background:#c9d1cf}
@@ -95,6 +96,7 @@ input:disabled,select:disabled,textarea:disabled{background:#e9eeed;color:#97a5a
 <div id="lg" class="lg"><div class="lgc"><h2 style="margin:0 0 4px">AI 提案與專案進度控管儀表板</h2><div class="lgt"><button id="tN" class="p" onclick="lgTab('N')">新增提案</button><button id="tP" onclick="lgTab('P')">提案人</button><button id="tA" onclick="lgTab('A')">管理員</button></div><div id="lgN"><label class="m">提案人姓名</label><input id="lgName" placeholder="請輸入姓名"></div><div id="lgP" style="display:none"><label class="m">案件編號</label><input id="lgId" placeholder="例如 AI-2026-A-ADM-001"></div><div id="lgA" style="display:none"><label class="m">管理員密碼</label><input id="lgPw" type="password"></div><button class="p" id="lgGo" onclick="doLogin()">進入並新增提案</button><div id="lgErr" class="warn" style="margin-top:8px"></div></div></div><div id="rep"></div><div class="modal" id="mod"><div class="panel" id="panel"></div></div><div class="toast" id="toast"></div>
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbyUigG82hRg91wnsH8xYJFZqXCbtCeNk4AEMRopwTBbHzMswSytVneHp-rjFLZW50Un/exec';
+const REPORT_FOLDER_URL = 'https://drive.google.com/drive/u/0/folders/1c2S2vamSc0Es33_ELI6ZPapQlcmO8A6f';
 const LS='ai_pm_dashboard_v1',STAGES=['提案中','提案-AI預審中','提案-AI預審完成','會議立案','已立案執行中','結案-AI預審中','結案-AI預審完成','已結案','暫緩／未立案'],EARLY=['提案中','提案-AI預審中','提案-AI預審完成'],MAIN=STAGES.slice(0,8),EXITS=['正式導入／商轉','延長觀察期／調整排程','結案封存（有價值的失敗沉澱）'];
 const STG_MAP={'系統預審':'提案中','草稿':'提案中','提案中':'提案中','待 AI 初審':'提案-AI預審中','待AI初審':'提案-AI預審中','待提案預審':'提案-AI預審中','AI 初審中':'提案-AI預審中','AI初審中':'提案-AI預審中','AI 預審中':'提案-AI預審中','AI預審中':'提案-AI預審中','提案-AI預審中':'提案-AI預審中','初審已完成':'提案-AI預審完成','預審已完成':'提案-AI預審完成','AI 初審完成':'提案-AI預審完成','AI初審完成':'提案-AI預審完成','AI 預審完成':'提案-AI預審完成','AI預審完成':'提案-AI預審完成','提案-AI預審完成':'提案-AI預審完成','驗收審查中':'結案-AI預審中','結案預審中':'結案-AI預審中','結案-AI預審中':'結案-AI預審中','AI結案預審完成':'結案-AI預審完成','結案-AI預審完成':'結案-AI預審完成'};
 const SD={'會議立案':'d_meet','已立案執行中':'d_start','結案-AI預審中':'d_review','已結案':'d_close'};
@@ -116,7 +118,7 @@ const stageOf=p=>p.hold?'暫緩／未立案':p.d_close?'已結案':p.cResult?'�
 const IDB=()=>new Promise((res,rej)=>{const r=indexedDB.open('ai_pm_files',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function fput(id,b){const d=await IDB();return new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(b,id);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
 async function fget(id){const d=await IDB();return new Promise((res,rej)=>{const q=d.transaction('f').objectStore('f').get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
-async function dlFile(id,n){const b=await fget(id);if(!b){toast('找不到檔案');return}const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=decodeURIComponent(n);a.click();setTimeout(()=>URL.revokeObjectURL(u),5000)}
+async function dlFile(id,n){const b=await fget(id);if(!b){toast('本機找不到檔案，請確認是否已同步至 Google Drive');return}const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=decodeURIComponent(n);a.click();setTimeout(()=>URL.revokeObjectURL(u),5000)}
 const LATE=STAGES.slice(3,8);
 const PH={archive:'例如：公司共用資料夾檔案存放路徑',rbac:'預計給哪些部門或角色使用'},LV=x=>({'第一級':'第一級：公開資料','第二級':'第二級：一般內部資料','第三級':'第三級：機密／敏感資料'})[x]||x;
 const TL=t=>t==='Track B'?'B (系統加值、維運優化)':'A (內部流程優化)';
@@ -132,6 +134,7 @@ function migrate(p){const m=STG_MAP[p.stage];if(m){const fb=p.updatedAt||today()
 function normalizeList(arr){return(Array.isArray(arr)?arr:[]).map(p=>(p.masked=p.masked==='是'||(p.masked&&p.masked!=='否')?'是':'',p.minutes=p.minutes||[],p.notes&&!p.minutes.length&&(p.minutes=[{date:p.updatedAt||today(),text:p.notes}]),delete p.notes,['pain','aiScope','humanGate'].forEach(k=>p[k]=bl(p[k])),p.hold=!!p.hold||p.stage==='暫緩／未立案',['系統預審','會議立案'].includes(p.stage)&&(p.d_start=''),p)).map(migrate)}
 function loadCache(){try{return normalizeList(JSON.parse(localStorage.getItem(LS))||[])}catch(e){return[]}}
 let S={real:loadCache()};
+const REPORT_LINKS_BY_CODE={};
 function saveCache(){try{localStorage.setItem(LS,JSON.stringify(S.real))}catch(e){toast('無法寫入本機快取，請改用匯出 JSON 備份')}}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3500)}
 function hasApi(){return Boolean(API_URL)&&!API_URL.includes('貼上_你的_Apps_Script_Web_App_URL')}
@@ -154,6 +157,46 @@ async function syncCloud(showMsg=false){
   }catch(e){
     render();
     if(showMsg)toast('雲端同步失敗，顯示本機快取：'+e.message);
+  }
+}
+async function fetchReportLinksForProject(p){
+  if(!hasApi()||!p)return {};
+  const code=(p.code||'').trim();
+  const names=[...(p?.result?.files||[]),...(p?.cResult?.files||[]),...(p?.files||[])].map(f=>f&&f.name).filter(Boolean);
+  const links={};
+  const req=async(params)=>{
+    try{
+      const qs=new URLSearchParams(Object.assign({op:'reportLinks'},params));
+      const res=await fetch(`${API_URL}?${qs.toString()}`,{cache:'no-store'});
+      const data=await res.json();
+      if(data&&data.ok&&data.links)Object.assign(links,data.links);
+    }catch(e){}
+  };
+  if(code)await req({code});
+  for(const n of [...new Set(names)]){
+    if(!links[n])await req({name:n});
+  }
+  REPORT_LINKS_BY_CODE[p.id]=links;
+  if(code)REPORT_LINKS_BY_CODE[code]=links;
+  return links;
+}
+function findReportUrl(p,f){
+  if(f?.url)return f.url;
+  const map=REPORT_LINKS_BY_CODE[p?.id]||REPORT_LINKS_BY_CODE[p?.code]||{};
+  if(f?.name&&map[f.name])return map[f.name];
+  const code=(p?.code||'').trim().toUpperCase();
+  if(code){
+    const hit=Object.entries(map).find(([k])=>k.toUpperCase().startsWith(code));
+    if(hit)return hit[1];
+  }
+  return '';
+}
+function copyLocalPath(name){
+  const path=`G:\\我的雲端硬碟\\AI預審報告\\${name||''}`;
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(path).then(()=>toast('已複製本機路徑'),()=>toast('請手動複製：'+path));
+  }else{
+    toast('請手動複製：'+path);
   }
 }
 async function upsertCloud(project){
@@ -370,24 +413,35 @@ function renderReportAttachments(p){
     seen.add(key);
     return true;
   });
+  const isAdm=ME&&ME.role==='admin';
   return `
     <section class="report-attachments">
-      <h3>附加報告檔案</h3>
+      <h3>附加報告檔案${isAdm?` <a href="${REPORT_FOLDER_URL}" target="_blank" rel="noopener" style="font-size:12px;font-weight:400;margin-left:8px">開啟 AI預審報告 資料夾（管理員）</a>`:''}</h3>
       <ul>
-        ${items.map(f=>`
-          <li>
-            ${f.id?`<a href="#" onclick="dlFile('${esc(f.id)}','${encodeURIComponent(f.name||'')}');return false"><strong>${esc(f.name||'未命名檔案')}</strong></a>`:`<strong>${esc(f.name||'未命名檔案')}</strong>`}
-            ${f.type?`（${esc(f.type)}）`:''}
-            ${f.size?` - ${Math.round(f.size/1024)} KB`:''}
-            <div class="m">本機路徑參考：G:\\我的雲端硬碟\\AI預審報告\\${esc(f.name||'')}</div>
-          </li>
-        `).join('')}
+        ${items.map(f=>{
+          const url=findReportUrl(p,f);
+          const safeName=esc(f.name||'未命名檔案');
+          const linkHtml=url
+            ? `<a href="${esc(url)}" target="_blank" rel="noopener"><strong>${safeName}</strong></a> <span class="tag t" style="font-size:11px">Google Drive</span>`
+            : f.id
+              ? `<a href="#" onclick="dlFile('${esc(f.id)}','${encodeURIComponent(f.name||'')}');return false"><strong>${safeName}</strong></a> <span class="m">（雲端連結待同步，點此嘗試本機下載）</span>`
+              : `<strong>${safeName}</strong>`;
+          return `
+            <li>
+              ${linkHtml}
+              ${f.type?`（${esc(f.type)}）`:''}
+              ${f.size?` - ${Math.round(f.size/1024)} KB`:''}
+              <button type="button" class="mini-btn" onclick="copyLocalPath('${esc((f.name||'').replace(/'/g,"\\'"))}')">複製本機路徑</button>
+              <div class="m">本機路徑參考：G:\\我的雲端硬碟\\AI預審報告\\${safeName}</div>
+            </li>
+          `;
+        }).join('')}
       </ul>
     </section>
   `;
 }
 function closeRep(){$('rep').classList.remove('on');$('rep').innerHTML=''}
-function openReport(id){const p=find(id),CL=!!(p.d_review||p.cResult||p.d_close),TOT=CL?9:7,c=calc(p),r=roi(p),s=sec(p),rv=p.review,e=esc,td='<span class="td">待補</span>',v=x=>x===''||x==null?td:e(x),mo=x=>x===''||x==null?td:Math.round(x).toLocaleString()+' 元';
+async function openReport(id){const p=find(id);if(!p)return;const CL=!!(p.d_review||p.cResult||p.d_close),TOT=CL?9:7,c=calc(p),r=roi(p),s=sec(p),rv=p.review,e=esc,td='<span class="td">待補</span>',v=x=>x===''||x==null?td:e(x),mo=x=>x===''||x==null?td:Math.round(x).toLocaleString()+' 元';
  const sl=(n,t,b,st)=>`<section class="sl"><h2>${t}</h2><div class="sb" ${st||''}>${b}</div><div class="sf">${e((p.code||"")+" "+p.name)}｜${n} / ${TOT}</div></section>`;
  const bx=(t,x)=>`<div class="bx"><h4>${t}</h4><div class="tx">${v(x)}</div></div>`,bg=(l,x)=>`<div class="bg"><span>${l}</span><b>${x}</b></div>`;
  const tb=rows=>'<table class="rt">'+rows.map(([k,x])=>`<tr><th>${k}</th><td>${x}</td></tr>`).join('')+'</table>';
@@ -403,7 +457,15 @@ function openReport(id){const p=find(id),CL=!!(p.d_review||p.cResult||p.d_close)
  const pre=n=>sl(n,'提案-AI預審結果',p.result?aiB(p.result,rv?'<div class="m">內建規則檢核燈號：'+RV[rv.lamp]+'</div>':''):rv?'<div class="sx"><div class="m">（尚未上傳 AI 預審報告，以下為內建規則檢核）</div>'+reviewHtml(rv)+'</div>':aiB(null));
  const s7c=sl(7,'結案交付清單','<table class="rt">'+items(p).map(([k,l])=>{const x=p.cl[k]||{};return '<tr><td>'+(x.c?'☑ ':'☐ ')+e(l)+'</td><td>'+(x.b||x.file?(x.b?e(x.b):'')+(x.file&&x.file.name?(x.b?'<br>':'')+'檔案：'+e(x.file.name):''):td)+'</td></tr>'}).join('')+'</table>');
  const s9=sl(9,'結案-AI預審結果',aiB(p.cResult,p.exit?'<div class="m"><b>出口裁示：</b>'+e(p.exit)+'</div>':''));
- window._repId=id;$('rep').innerHTML='<div class="tb"><button onclick="closeRep()">← 返回儀表板</button><button class="p" id="dlBtn" onclick="dlPdf()">下載 PDF</button></div>'+s1+s2+s3+s4+s5+s6+(CL?s7c+pre(8)+s9:pre(7))+renderReportAttachments(p);$('rep').classList.add('on');$('rep').scrollTop=0;attachPages(p,CL)}
+ const renderBox=()=>{window._repId=id;$('rep').innerHTML='<div class="tb"><button onclick="closeRep()">← 返回儀表板</button><button class="p" id="dlBtn" onclick="dlPdf()">下載 PDF</button></div>'+s1+s2+s3+s4+s5+s6+(CL?s7c+pre(8)+s9:pre(7))+renderReportAttachments(p);$('rep').classList.add('on');$('rep').scrollTop=0};
+ renderBox();
+ await fetchReportLinksForProject(p);
+ if(window._repId===id&&$('rep').classList.contains('on')){
+   const oldAtt=$('rep').querySelector('.report-attachments');
+   if(oldAtt)oldAtt.outerHTML=renderReportAttachments(p);
+ }
+ attachPages(p,CL);
+}
 function lgTab(t){window._lgMode=t;['P','N','A'].forEach(x=>{$('lg'+x).style.display=x===t?'':'none';$('t'+x).className=x===t?'p':''});$('lgGo').textContent=t==='N'?'進入並新增提案':'進入';$('lgErr').textContent=''}
 async function doLogin(){const t=window._lgMode||'N',$b=$('lgGo');$b.disabled=true;$('lgErr').textContent='';
  try{
